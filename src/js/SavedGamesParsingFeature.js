@@ -883,6 +883,118 @@ class PortableGameNotation {
 window.fairyground.SavedGamesParsingFeature.PortableGameNotation =
   PortableGameNotation;
 
+function IsChessComPGN(PGNText) {
+  return /^\[Site\s+"https?:\/\/(?:www\.)?chess\.com\//im.test(PGNText);
+}
+
+function NormalizeChessComPGN(PGNText, FFishJSLibrary) {
+  const Variants = FFishJSLibrary.variants().split(" ");
+  const Games = [];
+  let CurrentGameLines = [];
+  let HasMoves = false;
+  const Lines = PGNText.replace(LineFeedCarriageReturnMatcher2, "\n").split(
+    "\n",
+  );
+  Lines.forEach((Line) => {
+    if (Line.startsWith("[") && Line.endsWith("]") && HasMoves) {
+      Games.push(CurrentGameLines);
+      CurrentGameLines = [];
+      HasMoves = false;
+    }
+    CurrentGameLines.push(Line);
+    if (Line.trim() != "" && !Line.startsWith("[") && !Line.startsWith("#")) {
+      HasMoves = true;
+    }
+  });
+  if (CurrentGameLines.length > 0) {
+    Games.push(CurrentGameLines);
+  }
+  return Games.map((GameLines) => {
+    const VariantHeader = GameLines.find((Line) =>
+      /^\[Variant\s+"[^"]+"\]$/i.test(Line),
+    );
+    const VariantNameMatch = VariantHeader?.match(/^\[Variant\s+"([^"]+)"\]$/i);
+    let EngineVariant = VariantNameMatch?.[1];
+    if (EngineVariant) {
+      const ExactVariant = Variants.find(
+        (Variant) => Variant.toLowerCase() == EngineVariant.toLowerCase(),
+      );
+      if (ExactVariant) {
+        EngineVariant = ExactVariant;
+      } else {
+        const NormalizedVariant = EngineVariant.toLowerCase().replace(
+          /[^a-z0-9]/g,
+          "",
+        );
+        EngineVariant =
+          Variants.find(
+            (Variant) =>
+              Variant.toLowerCase().replace(/[^a-z0-9]/g, "") ==
+              NormalizedVariant,
+          ) || EngineVariant;
+      }
+    }
+    const Is960 = EngineVariant?.endsWith("960") || false;
+    const FenVariant = Is960 ? EngineVariant.slice(0, -3) : EngineVariant;
+    const NormalizedLines = GameLines.map((Line) => {
+      const VariantMatch = Line.match(/^\[Variant\s+"([^"]+)"\]$/i);
+      if (VariantMatch && EngineVariant) {
+        return `[Variant "${EngineVariant}"]`;
+      }
+      const FenMatch = Line.match(/^\[FEN\s+"([^"]+)"\]$/i);
+      if (!FenMatch || !FenVariant) {
+        return Line;
+      }
+      const FenParts = FenMatch[1].trim().split(/\s+/);
+      if (FenParts.length <= 6) {
+        return Line;
+      }
+      const StandardFen = FenParts.slice(0, 6).join(" ");
+      // Chess.com appends metadata after the standard FEN fields.
+      if (FFishJSLibrary.validateFen(StandardFen, FenVariant, Is960) >= 0) {
+        return `[FEN "${StandardFen}"]`;
+      }
+      return Line;
+    });
+    let NormalizedGame = NormalizedLines.join("\n");
+    const EndMarkerMatch = NormalizedGame.match(
+      /\s([RDT])(?=(?:\s*\{[^}]*\})*\s+(?:1-0|0-1|1\/2-1\/2|\*)\s*$)/,
+    );
+    if (EndMarkerMatch) {
+      // Chess.com uses R, D, and T as terminal markers, not SAN moves.
+      NormalizedGame = NormalizedGame.replace(
+        /\s[RDT](?=(?:\s*\{[^}]*\})*\s+(?:1-0|0-1|1\/2-1\/2|\*)\s*$)/,
+        "",
+      );
+      if (!/^\[Termination\s+"[^"]+"\]$/im.test(NormalizedGame)) {
+        const Termination =
+          EndMarkerMatch[1] == "T" ? "time forfeit" : "normal";
+        const NormalizedGameLines = NormalizedGame.split("\n");
+        const FirstMoveLine = NormalizedGameLines.findIndex(
+          (Line) =>
+            Line.trim() != "" && !Line.startsWith("[") && !Line.startsWith("#"),
+        );
+        NormalizedGameLines.splice(
+          FirstMoveLine < 0 ? NormalizedGameLines.length : FirstMoveLine,
+          0,
+          `[Termination "${Termination}"]`,
+        );
+        NormalizedGame = NormalizedGameLines.join("\n");
+      }
+    }
+    return NormalizedGame;
+  }).join("\n");
+}
+
+class ChessComPortableGameNotation extends PortableGameNotation {
+  constructor(PGNText, FFishJSLibrary) {
+    super(NormalizeChessComPGN(PGNText, FFishJSLibrary), FFishJSLibrary);
+  }
+}
+
+window.fairyground.SavedGamesParsingFeature.ChessComPortableGameNotation =
+  ChessComPortableGameNotation;
+
 class ExtendedPositionDescription {
   constructor(FileRawText, FFishJSLibrary) {
     if (typeof FileRawText != "string" && FileRawText !== undefined) {
@@ -1560,6 +1672,198 @@ class GameDisplayTable {
 
 window.fairyground.SavedGamesParsingFeature.GameDisplayTable = GameDisplayTable;
 
+function ShowPGNImportUI(FFishJSLibrary) {
+  if (FFishJSLibrary == null) {
+    throw TypeError();
+  }
+  const popup = document.createElement("div");
+  popup.id = "loadpgnpopup";
+  popup.style.position = "fixed";
+  popup.style.inset = "0";
+  popup.style.zIndex = "1002";
+  popup.style.overflow = "auto";
+  popup.style.padding = "24px";
+  popup.style.backgroundColor = "var(--surface)";
+  popup.style.color = "var(--text)";
+  const background = document.createElement("div");
+  background.id = "loadpgnpopup-background";
+  background.style.position = "fixed";
+  background.style.inset = "0";
+  background.style.zIndex = "1001";
+  background.style.backgroundColor = "var(--bg)";
+  const title = document.createElement("h2");
+  title.innerText = "Load PGN";
+  popup.appendChild(title);
+
+  const fileLabel = document.createElement("label");
+  fileLabel.innerText = "Load from file: ";
+  const fileInput = document.createElement("input");
+  fileInput.type = "file";
+  fileInput.accept = ".pgn";
+  fileLabel.appendChild(fileInput);
+  popup.appendChild(fileLabel);
+
+  const textLabel = document.createElement("label");
+  textLabel.htmlFor = "loadpgn-text";
+  textLabel.innerText = "Or paste PGN:";
+  textLabel.style.display = "block";
+  textLabel.style.marginTop = "16px";
+  const textInput = document.createElement("textarea");
+  textInput.id = "loadpgn-text";
+  textInput.rows = 12;
+  textInput.placeholder = "Paste PGN text here";
+  textInput.style.display = "block";
+  textInput.style.width = "min(900px, 90vw)";
+  textInput.style.boxSizing = "border-box";
+  textInput.style.marginTop = "6px";
+  popup.appendChild(textLabel);
+  popup.appendChild(textInput);
+
+  const gameLabel = document.createElement("label");
+  gameLabel.innerText = "Game to load: ";
+  gameLabel.style.display = "none";
+  gameLabel.style.marginTop = "12px";
+  const gameSelect = document.createElement("select");
+  gameLabel.appendChild(gameSelect);
+  popup.appendChild(gameLabel);
+  const status = document.createElement("p");
+  popup.appendChild(status);
+
+  let parsedGames = [];
+  let parsedText = null;
+  let awaitingGameSelection = false;
+  function resetParsedGames() {
+    parsedGames = [];
+    parsedText = null;
+    awaitingGameSelection = false;
+    gameSelect.replaceChildren();
+    gameLabel.style.display = "none";
+    status.innerText = "";
+    loadButton.innerText = "Load PGN";
+  }
+  function closePopup() {
+    popup.remove();
+    background.remove();
+    document.dispatchEvent(
+      new CustomEvent("uilayoutchange", { detail: { message: null } }),
+    );
+  }
+
+  fileInput.onchange = function (event) {
+    const selected = event.currentTarget.files[0];
+    if (!selected) {
+      return;
+    }
+    if (
+      selected.size > 1048576 &&
+      !window.confirm(
+        `Warning: Provided file is very large (${(selected.size / 1048576).toFixed(2)} MB). Fairyground is not designed to load large files (>1MB). Proceed?`,
+      )
+    ) {
+      event.currentTarget.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = function () {
+      textInput.value = reader.result;
+      resetParsedGames();
+    };
+    reader.onerror = function () {
+      window.alert("The selected PGN file could not be read.");
+    };
+    reader.readAsText(selected);
+  };
+  textInput.oninput = resetParsedGames;
+
+  const actions = document.createElement("div");
+  actions.style.display = "flex";
+  actions.style.gap = "8px";
+  actions.style.marginTop = "12px";
+  const loadButton = document.createElement("button");
+  loadButton.classList.add("ripple");
+  loadButton.innerText = "Load PGN";
+  loadButton.onclick = function () {
+    const text = textInput.value.trim();
+    if (text == "") {
+      window.alert("Select a PGN file or paste PGN text before loading.");
+      return;
+    }
+    if (text != parsedText) {
+      const PGNParser = IsChessComPGN(text)
+        ? ChessComPortableGameNotation
+        : PortableGameNotation;
+      parsedGames = new PGNParser(text, FFishJSLibrary).GameList;
+      parsedText = text;
+      if (parsedGames.length == 0) {
+        window.alert("No valid games were found in the PGN.");
+        return;
+      }
+      if (parsedGames.length > 1) {
+        gameSelect.replaceChildren();
+        parsedGames.forEach((game, index) => {
+          const option = document.createElement("option");
+          option.value = String(index);
+          option.text = `${index + 1}. ${game.FirstPlayerName || "White"} - ${game.SecondPlayerName || "Black"} (${game.GameDate.toDateString()})`;
+          gameSelect.appendChild(option);
+        });
+        gameLabel.style.display = "block";
+        status.innerText = `Found ${parsedGames.length} games. Select one and load again.`;
+        loadButton.innerText = "Load Selected Game";
+        awaitingGameSelection = true;
+        return;
+      }
+    } else if (awaitingGameSelection) {
+      awaitingGameSelection = false;
+    }
+
+    const game = parsedGames[gameSelect.value || 0];
+    if (!game) {
+      window.alert("Select a game to load.");
+      return;
+    }
+    const headers = [
+      game.Event,
+      game.Site,
+      game.GameDate.getTime(),
+      game.Round,
+      game.FirstPlayerName,
+      game.SecondPlayerName,
+      game.Result,
+      game.Termination.toLowerCase(),
+    ].join("\x02");
+    if (
+      SetPosition(
+        game.FEN,
+        game.UCIMoves.join(" "),
+        game.Variant,
+        game.Is960,
+        game.PGNString,
+        headers,
+      )
+    ) {
+      closePopup();
+    }
+  };
+  const closeButton = document.createElement("button");
+  closeButton.classList.add("ripple");
+  closeButton.innerText = "Cancel";
+  closeButton.onclick = closePopup;
+  actions.appendChild(loadButton);
+  actions.appendChild(closeButton);
+  popup.appendChild(actions);
+
+  document.body.appendChild(popup);
+  document.body.appendChild(background);
+  document.dispatchEvent(
+    new CustomEvent("uilayoutchange", {
+      detail: { message: "loadpgnpopup-background" },
+    }),
+  );
+  document.dispatchEvent(new Event("initializeripples"));
+}
+
+window.fairyground.SavedGamesParsingFeature.ShowPGNImportUI = ShowPGNImportUI;
+
 function ShowPGNOrEPDFileUI(GameList, FFishJSLibrary) {
   if (!Array.isArray(GameList) || FFishJSLibrary == null) {
     throw TypeError();
@@ -1575,6 +1879,20 @@ function ShowPGNOrEPDFileUI(GameList, FFishJSLibrary) {
   }
   let table = new GameDisplayTable(GameList);
   table.AddRows(GameList);
+  function loadGamesFromText(text, format) {
+    let parsedGames;
+    if (format == "pgn") {
+      const PGNParser = IsChessComPGN(text)
+        ? ChessComPortableGameNotation
+        : PortableGameNotation;
+      parsedGames = new PGNParser(text, FFishJSLibrary);
+    } else {
+      parsedGames = new ExtendedPositionDescription(text, FFishJSLibrary);
+    }
+    parsedGames.AppendToGameList(GameList);
+    table.InitializeTable();
+    table.AddRows(GameList);
+  }
   let popup = document.createElement("div");
   popup.id = "loadsavedgamespopup";
   let background = document.createElement("div");
@@ -1599,9 +1917,11 @@ function ShowPGNOrEPDFileUI(GameList, FFishJSLibrary) {
   searchdiv.style.marginBottom = "5px";
   let filetext = document.createElement("p");
   filetext.innerText = "Select PGN/EPD:";
+  filetext.style.marginRight = "5px";
   operationdiv.appendChild(filetext);
   let openfile = document.createElement("input");
   openfile.type = "file";
+  openfile.accept = ".pgn,.epd";
   openfile.onchange = function (event) {
     const selected = event.currentTarget.files[0];
     if (selected) {
@@ -1620,22 +1940,14 @@ function ShowPGNOrEPDFileUI(GameList, FFishJSLibrary) {
       reader.onload = function () {
         console.log(reader.result);
         if (name.endsWith(".pgn")) {
-          let PGNObj = new PortableGameNotation(reader.result, FFishJSLibrary);
-          PGNObj.AppendToGameList(GameList);
+          loadGamesFromText(reader.result, "pgn");
         } else if (name.endsWith(".epd")) {
-          let EPDObj = new ExtendedPositionDescription(
-            reader.result,
-            FFishJSLibrary,
-          );
-          EPDObj.AppendToGameList(GameList);
+          loadGamesFromText(reader.result, "epd");
         } else {
           window.alert(
             "Unsupported file extension. Supported file types are:\n*.pgn (Portable Game Notation)\n*.epd (Extended Position Description)",
           );
-          return;
         }
-        table.InitializeTable();
-        table.AddRows(GameList);
       };
       reader.readAsText(selected);
     }

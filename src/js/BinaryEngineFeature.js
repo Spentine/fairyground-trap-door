@@ -1023,6 +1023,7 @@ class Engine {
     this.MultiplePrincipalVariationRecord = [];
     this.EvaluationIndex = [];
     this.IsThinking = false;
+    this.IsPondering = false;
     this.MoveRightCount = 0;
     this.LoadTimeOut = LoadTimeOut;
     this.SupportsFischerRandom = false;
@@ -1211,6 +1212,10 @@ class Engine {
           return;
         }
         this.MoveRightCount--;
+        if (this.MoveRightCount == 0) {
+          this.IsThinking = false;
+          this.IsPondering = false;
+        }
         if (EnginePlaysColor(this.Color)) {
           if (this.Ponder && this.PonderMiss) {
             this.PonderMiss = false;
@@ -1854,13 +1859,15 @@ class Engine {
     this.IsThinking = false;
     if (InterruptPondering || !IsAdvancedTimeControl) {
       this.PonderMove = "0000";
+      this.IsPondering = false;
       this.PostMessage("stop");
       this.PonderMiss = false;
     } else {
-      if (!this.Ponder) {
+      if (!this.IsPondering) {
         this.PonderMiss = false;
         this.PostMessage("stop");
-      } else if (this.Ponder && this.PonderMiss) {
+      } else if (this.PonderMiss) {
+        this.IsPondering = false;
         this.PostMessage("stop");
       } else {
         this.IsThinking = true;
@@ -1871,6 +1878,7 @@ class Engine {
   ForceStop() {
     this.PostMessage("stop");
     this.IsThinking = false;
+    this.IsPondering = false;
     this.PonderMiss = false;
   }
 
@@ -1916,6 +1924,7 @@ class Engine {
     }
     this.IsThinking = true;
     this.RecordedMultiplePrincipalVariation = 0;
+    this.IsPondering = IsPonder && !IsPonderHit;
     let CurrentPlayerColor = CurrentPlayer.toUpperCase();
     if (this.IsAnalysisEngine || IsInfinite) {
       this.PostMessage("go infinite");

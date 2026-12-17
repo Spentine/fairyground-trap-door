@@ -104,6 +104,12 @@ const pgnTextTitle = document.getElementById("pgntexttitle");
 const textareaPgnTextInput = document.getElementById("pgntextinput");
 const buttonPgnTextSave = document.getElementById("pgntextsave");
 const buttonPgnTextCancel = document.getElementById("pgntextcancel");
+const pgnExport = document.getElementById("pgnexport");
+const textareaPgnExport = document.getElementById("pgnexportinput");
+const pgnExportStatus = document.getElementById("pgnexportstatus");
+const buttonPgnExportCopy = document.getElementById("pgnexportcopy");
+const buttonPgnExportDownload = document.getElementById("pgnexportdownload");
+const buttonPgnExportClose = document.getElementById("pgnexportclose");
 const buttonNextPosition = document.getElementById("nextposition");
 const buttonPreviousPosition = document.getElementById("previousposition");
 const buttonInitialPosition = document.getElementById("initialposition");
@@ -159,6 +165,7 @@ const buttonMoveTreeUndo = document.getElementById("movetree-undo");
 const buttonMoveTreeRedo = document.getElementById("movetree-redo");
 const buttonMoveTreeHeaders = document.getElementById("movetree-headers");
 const buttonMoveTreeSave = document.getElementById("movetree-save");
+const buttonMoveTreeLoad = document.getElementById("movetree-load");
 const buttonMoveTreeSaveImage = document.getElementById("movetree-imagesave");
 const buttonMoveTreeResize = document.getElementById("movetree-resize");
 const dropdownSetPiece = document.getElementById("dropdown-setpiece");
@@ -690,9 +697,6 @@ class MultiplePrincipalVariationMiniBoardHandler {
             selected.appendChild(moveselem);
           }
         } else {
-          if (existingmoveelem) {
-            deletelater.push(selected.removeChild(existingmoveelem));
-          }
           moveselem = parseUCIMovesToPreviewElements(
             selecteddata.Variant,
             selecteddata.FEN,
@@ -703,8 +707,13 @@ class MultiplePrincipalVariationMiniBoardHandler {
             gametree.OriginalFEN,
             movestack,
           );
-          moveselem.classList.add("multipv-miniboard-pvline-moves");
-          selected.appendChild(moveselem);
+          if (moveselem) {
+            moveselem.classList.add("multipv-miniboard-pvline-moves");
+            if (existingmoveelem) {
+              deletelater.push(selected.removeChild(existingmoveelem));
+            }
+            selected.appendChild(moveselem);
+          }
         }
       }
     }
@@ -2684,9 +2693,13 @@ function parseUCIMovesToPreviewElements(
       tmpboard.delete();
       return null;
     }
+    let move = moveutil.ParseUCIMove(moves[i]);
+    if (!move) {
+      tmpboard.delete();
+      return null;
+    }
     gameresult = getBoardResult(tmpboard);
     let moveelement = document.createElement("p");
-    let move = moveutil.ParseUCIMove(moves[i]);
     moveelement.innerText = movesan;
     moveelement.classList.add("position-display-label");
     moveelement.fenstr = tmpboard.fen();
@@ -3814,6 +3827,7 @@ function onPositionSet() {
     if (fen) board.setFen(fen);
     else board.reset();
     const moves = textMoves.value.trim().split(WhiteSpaceMatcher);
+    const illegalMoves = [];
     let move = "";
     let i = 0;
 
@@ -3824,10 +3838,15 @@ function onPositionSet() {
       }
       if (!board.push(move)) {
         buttonStop.click();
+        illegalMoves.push(move);
         moves.splice(i, 1);
         i--;
-        window.alert(`Illegal move: ${move}`);
       }
+    }
+    if (illegalMoves.length > 0) {
+      console.warn(
+        `Removed ${illegalMoves.length} illegal move(s): ${illegalMoves.join(" ")}`,
+      );
     }
     textMoves.value = moves.join(" ");
 
@@ -4035,13 +4054,21 @@ new Module().then((loadedModule) => {
     updateInnerCoordinateColor(chessground);
   };
 
+  function setMoveTreePosition() {
+    if (document.getElementById("analysis").checked) {
+      document.getElementById("set").click();
+    } else {
+      buttonSetFen.click();
+    }
+  }
+
   buttonUndo.onclick = function () {
     gametree.CutCurrentMove();
     gametree.ClearHistory();
     textFen.value = gametree.OriginalFEN;
     textMoves.value = gametree.GetMoveListOfMove(gametree.CurrentMove);
     chessground.cancelPremove();
-    buttonSetFen.click();
+    setMoveTreePosition();
   };
 
   buttonMoveTreeClear.onclick = function () {
@@ -4049,7 +4076,7 @@ new Module().then((loadedModule) => {
       gametree.ClearMoves();
       textFen.value = gametree.OriginalFEN;
       textMoves.value = "";
-      buttonSetFen.click();
+      setMoveTreePosition();
     }
   };
 
@@ -4065,7 +4092,7 @@ new Module().then((loadedModule) => {
       gametree.CropCurrentMove();
       textFen.value = gametree.OriginalFEN;
       textMoves.value = gametree.GetMoveListOfMove(gametree.CurrentMove);
-      buttonSetFen.click();
+      setMoveTreePosition();
     }
   };
 
@@ -4081,7 +4108,7 @@ new Module().then((loadedModule) => {
       gametree.CutCurrentMove();
       textFen.value = gametree.OriginalFEN;
       textMoves.value = gametree.GetMoveListOfMove(gametree.CurrentMove);
-      buttonSetFen.click();
+      setMoveTreePosition();
     }
   };
 
@@ -4090,7 +4117,7 @@ new Module().then((loadedModule) => {
       gametree.RemoveCurrentMoveBranch();
       textFen.value = gametree.OriginalFEN;
       textMoves.value = gametree.GetMoveListOfMove(gametree.CurrentMove);
-      buttonSetFen.click();
+      setMoveTreePosition();
     }
   };
 
@@ -4164,7 +4191,7 @@ new Module().then((loadedModule) => {
       gametree.Redo();
       textFen.value = gametree.OriginalFEN;
       textMoves.value = gametree.GetMoveListOfMove(gametree.CurrentMove);
-      buttonSetFen.click();
+      setMoveTreePosition();
     }
   };
 
@@ -4204,7 +4231,13 @@ new Module().then((loadedModule) => {
     }
     result = gametree.GetHeaderString(whitename, blackname);
     result += "\n\n" + gametree.ToString(ffish.Notation.SAN, true) + "\n";
-    DownloadFile(result, "game.pgn", "text/plain");
+    textareaPgnExport.value = result;
+    pgnExportStatus.textContent = "";
+    pgnExport.classList.remove("hidden");
+  };
+
+  buttonMoveTreeLoad.onclick = function () {
+    window.fairyground.SavedGamesParsingFeature.ShowPGNImportUI(ffish);
   };
 
   buttonMoveTreeSaveImage.onclick = function () {
@@ -4418,7 +4451,7 @@ new Module().then((loadedModule) => {
       gametree.Undo();
       textFen.value = gametree.OriginalFEN;
       textMoves.value = gametree.GetMoveListOfMove(gametree.CurrentMove);
-      buttonSetFen.click();
+      setMoveTreePosition();
     }
   };
 
@@ -4446,7 +4479,7 @@ new Module().then((loadedModule) => {
       textMoves.value = gametree.GetMoveListOfMove(
         gametree.CurrentMove.NextNodes[0],
       );
-      buttonSetFen.click();
+      setMoveTreePosition();
     }
   };
 
@@ -4455,25 +4488,25 @@ new Module().then((loadedModule) => {
       textMoves.value = gametree.GetMoveListOfMove(
         gametree.CurrentMove.PreviousNode,
       );
-      buttonSetFen.click();
+      setMoveTreePosition();
     }
   };
 
   buttonInitialPosition.onclick = function () {
     textMoves.value = "";
-    buttonSetFen.click();
+    setMoveTreePosition();
   };
 
   buttonFinalPosition.onclick = function () {
     textMoves.value = gametree.GetCompleteMainLineMoveListOfMove(
       gametree.CurrentMove,
     );
-    buttonSetFen.click();
+    setMoveTreePosition();
   };
 
   buttonCurrentPosition.onclick = function () {
     textMoves.value = gametree.GetMainLineMoveList();
-    buttonSetFen.click();
+    setMoveTreePosition();
   };
 
   buttonSpecifiedPosition.onclick = function () {
@@ -4494,7 +4527,7 @@ new Module().then((loadedModule) => {
         level--;
       }
       textMoves.value = gametree.GetMoveListOfMove(pointer);
-      buttonSetFen.click();
+      setMoveTreePosition();
     } else if (level < targetlevel) {
       while (level != targetlevel) {
         if (pointer.NextNodes[0]) {
@@ -4505,7 +4538,7 @@ new Module().then((loadedModule) => {
         }
       }
       textMoves.value = gametree.GetMoveListOfMove(pointer);
-      buttonSetFen.click();
+      setMoveTreePosition();
     }
   };
 
@@ -4554,7 +4587,7 @@ new Module().then((loadedModule) => {
       }
       textFen.value = tokens[0];
       textMoves.value = tokens[1];
-      buttonSetFen.click();
+      setMoveTreePosition();
     } else {
       window.alert(
         "There is a problem when parsing the PGN. Press Ctrl+Shift+I to see what's going on.",
@@ -4612,7 +4645,7 @@ new Module().then((loadedModule) => {
         },
       });
     } else {
-      buttonSetFen.click();
+      setMoveTreePosition();
     }
   };
 
@@ -4704,7 +4737,7 @@ new Module().then((loadedModule) => {
     if (dropdownPositionVariantType.value == "(default)") {
       textFen.value = "";
       textMoves.value = "";
-      buttonSetFen.click();
+      setMoveTreePosition();
     }
     UpdateVariantsPositionNameDropdown();
     positionInformation.innerHTML = "";
@@ -5004,9 +5037,14 @@ new Module().then((loadedModule) => {
       if (isAdvPGNMode.checked) {
         if (multipvminiboardtimer == null) {
           multipvminiboardtimer = setTimeout(() => {
-            pvinfo.innerHTML = "";
-            pvinfo.appendChild(multipvminiboardhandler.GetMovesDivElement());
-            multipvminiboardtimer = null;
+            try {
+              const movesElement =
+                multipvminiboardhandler.GetMovesDivElement();
+              pvinfo.innerHTML = "";
+              pvinfo.appendChild(movesElement);
+            } finally {
+              multipvminiboardtimer = null;
+            }
           }, 1000);
         }
         multipvminiboardhandler.SetValidPrincipalVariationCount(
@@ -5575,6 +5613,29 @@ new Module().then((loadedModule) => {
 
   buttonPgnTextCancel.onclick = function () {
     pgnText.classList.add("hidden");
+  };
+
+  buttonPgnExportCopy.onclick = async function () {
+    textareaPgnExport.focus();
+    textareaPgnExport.select();
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(textareaPgnExport.value);
+        pgnExportStatus.textContent = "PGN copied to clipboard.";
+        return;
+      } catch {
+        // Keep the text selected so it can still be copied manually.
+      }
+    }
+    pgnExportStatus.textContent = "PGN selected. Press Ctrl+C to copy.";
+  };
+
+  buttonPgnExportDownload.onclick = function () {
+    DownloadFile(textareaPgnExport.value, "game.pgn", "text/plain");
+  };
+
+  buttonPgnExportClose.onclick = function () {
+    pgnExport.classList.add("hidden");
   };
 
   updateInnerCoordinateColor(chessground);

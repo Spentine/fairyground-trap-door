@@ -2636,7 +2636,11 @@
             } else {
               if (stm == "white") {
                 if (fge.first_engine) {
-                  if (fge.first_engine.Ponder && advanced_time_control) {
+                  if (
+                    fge.first_engine.Ponder &&
+                    fge.first_engine.IsPondering &&
+                    advanced_time_control
+                  ) {
                     if (
                       fge.first_engine.PonderMove != "0000" &&
                       fge.first_engine.PonderMove !=
@@ -2703,7 +2707,11 @@
                 }
               } else if (stm == "black") {
                 if (fge.second_engine) {
-                  if (fge.second_engine.Ponder && advanced_time_control) {
+                  if (
+                    fge.second_engine.Ponder &&
+                    fge.second_engine.IsPondering &&
+                    advanced_time_control
+                  ) {
                     if (
                       fge.second_engine.PonderMove != "0000" &&
                       fge.second_engine.PonderMove !=
@@ -3261,6 +3269,7 @@
                 if (fge.first_engine.IsUsing) {
                   if (
                     advanced_time_control &&
+                    fge.first_engine.IsPondering &&
                     fge.first_engine.Ponder &&
                     fge.first_engine.PonderMove ==
                       $("#move").value.trim().split(" ").at(-1)
@@ -3357,6 +3366,7 @@
                 if (fge.second_engine.IsUsing) {
                   if (
                     advanced_time_control &&
+                    fge.second_engine.IsPondering &&
                     fge.second_engine.Ponder &&
                     fge.second_engine.PonderMove ==
                       $("#move").value.trim().split(" ").at(-1)
@@ -4242,9 +4252,9 @@
             }
             variantdropdown.appendChild(option);
           });
-          let chess_index_in_variants = variants.indexOf("chess");
+          let trapdoor_index_in_variants = variants.indexOf("trapdoor");
           variantdropdown.selectedIndex =
-            chess_index_in_variants < 0 ? 0 : chess_index_in_variants;
+            trapdoor_index_in_variants < 0 ? 0 : trapdoor_index_in_variants;
           //updateVariantDropdownTitles();
         };
 
@@ -5556,7 +5566,7 @@
             chess960.click();
           }
           if (state.variant == "") {
-            selectVariant("chess");
+            selectVariant("trapdoor");
           } else {
             selectVariant(state.variant);
           }
@@ -7414,6 +7424,15 @@
                             "Save\nClick to save whole variation tree to a PGN file.",
                         },
                         icon("save", 16),
+                      ),
+                      m(
+                        "button#movetree-load",
+                        {
+                          type: "button",
+                          title:
+                            "Load PGN\nClick to load a PGN file or pasted PGN into the move tree.",
+                        },
+                        icon("upload", 16),
                       ),
                       m(
                         "button#movetree-imagesave",
@@ -11858,6 +11877,32 @@
               m("div#pgntextcontrol", [
                 m("button#pgntextcancel.ghost", { type: "button" }, "Cancel"),
                 m("button#pgntextsave.primary", { type: "button" }, "Save"),
+              ]),
+            ]),
+            m("div#pgnexport.hidden.popup", [
+              m("p.title", "Save PGN"),
+              m("textarea#pgnexportinput", {
+                rows: 14,
+                readonly: true,
+                "aria-label": "PGN contents",
+              }),
+              m("p#pgnexportstatus[aria-live=polite]"),
+              m("div#pgnexportcontrol", [
+                m(
+                  "button#pgnexportclose.ghost",
+                  { type: "button" },
+                  "Close",
+                ),
+                m(
+                  "button#pgnexportcopy.ghost",
+                  { type: "button" },
+                  "Copy PGN",
+                ),
+                m(
+                  "button#pgnexportdownload.primary",
+                  { type: "button" },
+                  "Download PGN",
+                ),
               ]),
             ]),
             m("div#themedetectorcontainer"),
