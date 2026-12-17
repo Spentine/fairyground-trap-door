@@ -1260,6 +1260,14 @@
       "description": "can wall or move, but not both"
     },
     {
+      "key": "shrinkPly",
+      "group": "Rules",
+      "type": "int",
+      "values": null,
+      "default": "0",
+      "description": "ply after which the outer ring is removed (0 = never)"
+    },
+    {
       "key": "seirawanGating",
       "group": "Rules",
       "type": "bool",

@@ -120,6 +120,8 @@ const randomMoverBlack = document.getElementById("randommoverblack");
 const currentBoardFen = document.getElementById("currentboardfen");
 const gameResult = document.getElementById("gameresult");
 const gameStatus = document.getElementById("gamestatus");
+const trapdoorCountdown = document.getElementById("trapdoor-countdown");
+const TRAPDOOR_SHRINK_PLY = 24;
 const whiteTime = document.getElementById("whitetime");
 const blackTime = document.getElementById("blacktime");
 const timeOutSide = document.getElementById("timeoutside");
@@ -2011,6 +2013,7 @@ function initBoard(variant) {
     opacity: 1,
     lineWidth: 10,
   };
+  updateTrapdoorDisplay();
 
   // Spacebar to play current best engine move (analysis mode)
   document.addEventListener("keydown", function (ev) {
@@ -3878,6 +3881,34 @@ function getDimensions() {
   };
 }
 
+function updateTrapdoorDisplay() {
+  const shrinkPly =
+    board && /^(?:trapdoor|trapdoor-try\d+)$/.test(board.variant())
+      ? TRAPDOOR_SHRINK_PLY
+      : 0;
+  const gamePly = shrinkPly ? board.gamePly() : 0;
+  const shrunk = shrinkPly > 0 && gamePly >= shrinkPly;
+
+  chessgroundContainerEl.classList.toggle("trapdoor-shrunk", shrunk);
+  if (!trapdoorCountdown) {
+    return;
+  }
+  if (!shrinkPly || shrunk) {
+    trapdoorCountdown.hidden = true;
+    trapdoorCountdown.textContent = "";
+    return;
+  }
+
+  const movesLeft = Math.floor((shrinkPly - gamePly) / 2);
+  trapdoorCountdown.textContent =
+    movesLeft > 1
+      ? `${movesLeft} moves left`
+      : movesLeft == 1
+        ? "1 move left"
+        : "Next move";
+  trapdoorCountdown.hidden = false;
+}
+
 function getBoardResult(board) {
   let result = board.result();
   if (result == "*") {
@@ -3895,6 +3926,7 @@ new Module().then((loadedModule) => {
   ffish = loadedModule;
   console.log("ffish.js initialized!");
   window.ffishlib = loadedModule; //Used in dev tools for debugging purposes and transfer to <script>
+  ffish.loadVariantConfig("[trapdoor:chess]\nshrinkPly = 24");
   // Variants saved in the variant editor. The UI loads them into the engine.
   const savedvariants = myvariants.loadLibrary();
   if (savedvariants.length > 0) {
@@ -7202,6 +7234,7 @@ function updatePGNDivision(forceupdate = false) {
 
 function updateChessground(showresult) {
   closePromotionChoice();
+  updateTrapdoorDisplay();
   const boardfenval = board.fen();
   const boardfenvallist = boardfenval.split(" ");
   currentBoardFen.textContent = boardfenval;

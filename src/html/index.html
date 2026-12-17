@@ -1808,8 +1808,8 @@
         }
       }
 
-      // Responsive board sizing: scales the chessground wrapper (and pockets)
-      // to the available width of the board column and notifies chessground.
+      // Responsive board sizing: fits the chessground wrapper (and pockets)
+      // to the board column and notifies chessground when its dimensions change.
       let lastBoardSizeKey = "";
       function updateBoardSize(force) {
         const container = document.getElementById("chessground-container-div");
@@ -1865,14 +1865,21 @@
           parseFloat(columnstyle.paddingLeft) -
           parseFloat(columnstyle.paddingRight);
         const availheight = Math.max(280, window.innerHeight - 300);
-        let scale = Math.min(1, avail / w0, availheight / h0);
+        const resizeOnShrink =
+          container.classList.contains("trapdoor-shrunk") &&
+          localStorage.getItem("ResizeBoardOnShrink") == "true";
+        let scale = Math.min(
+          resizeOnShrink ? Number.POSITIVE_INFINITY : 1,
+          avail / w0,
+          availheight / h0,
+        );
         if (!(scale > 0)) {
           scale = 1;
         }
         scale = Math.max(scale, 0.3);
         const w = Math.round(w0 * scale);
         const h = Math.round(h0 * scale);
-        const key = `${files}x${ranks}:${pockets}:${w}x${h}`;
+        const key = `${files}x${ranks}:${pockets}:${resizeOnShrink}:${w}x${h}`;
         if (!force && key == lastBoardSizeKey) {
           return;
         }
@@ -1921,6 +1928,9 @@
             attributeFilter: ["class"],
           });
         }
+        document.addEventListener("resizeboardonshrinkchange", () => {
+          updateBoardSize(true);
+        });
         window.setTimeout(() => {
           updateBoardSize(true);
         }, 50);
@@ -2283,12 +2293,54 @@
           wsport = +wsport + 1;
         }
 
-        const connectToWebSocketServer = (port, callbackfn) => {
+        const getWebSocketServerAddress = (address) => {
+          let value = address.trim();
+          if (!value) {
+            throw new Error("Please enter a server address.");
+          }
+          if (/^\d+$/.test(value)) {
+            value = `ws://localhost:${value}`;
+          } else if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) {
+            const protocol =
+              window.location.protocol == "https:" ? "wss" : "ws";
+            value = `${protocol}://${value}`;
+          }
+
+          const serverUrl = new URL(value);
+          if (serverUrl.protocol == "http:") {
+            serverUrl.protocol = "ws:";
+          } else if (serverUrl.protocol == "https:") {
+            serverUrl.protocol = "wss:";
+          }
+          if (serverUrl.protocol != "ws:" && serverUrl.protocol != "wss:") {
+            throw new Error("Use a ws:// or wss:// server address.");
+          }
+          if (
+            serverUrl.username ||
+            serverUrl.password ||
+            serverUrl.port == "0"
+          ) {
+            throw new Error(
+              "Credentials are not supported and the port must be between 1 and 65535.",
+            );
+          }
+          return serverUrl.href;
+        };
+
+        const connectToWebSocketServer = (address, callbackfn) => {
+          let serverAddress;
+          try {
+            serverAddress = getWebSocketServerAddress(address);
+          } catch (error) {
+            window.alert(`Invalid WebSocket server address: ${error.message}`);
+            return;
+          }
+
           let i = 0;
           for (i = 0; i < fge.WebSocketReconnectionTime; i++) {
             try {
               fge.WebSocketStatus = "CONNECTING";
-              fge.ws = new WebSocket("ws://localhost:" + port.toString());
+              fge.ws = new WebSocket(serverAddress);
 
               fge.ws.addEventListener("open", function (event) {
                 fge.ws.send(`CONNECT\x10${checkconnectionnumber}`);
@@ -2401,7 +2453,7 @@
                 fge.second_engine = null;
                 fge.analysis_engine = null;
                 window.alert(
-                  `Errors occurred in WebSocket connection ws://localhost:${port}`,
+                  `Errors occurred in WebSocket connection ${serverAddress}`,
                 );
               });
 
@@ -2425,7 +2477,7 @@
             );
             fge.WebSocketStatus = "ERROR";
             window.alert(
-              `Cannot initiate WebSocket connection to ws://localhost:${port}. Binary engine loading feature will be disabled.`,
+              `Cannot initiate WebSocket connection to ${serverAddress}. Binary engine loading feature will be disabled.`,
             );
             const binenginediv = document.getElementById("binengineinput");
             if (binenginediv) {
@@ -2438,7 +2490,7 @@
         };
 
         if (window.location.hostname == "localhost") {
-          connectToWebSocketServer(wsport);
+          connectToWebSocketServer(`ws://localhost:${wsport}`);
         } else {
           console.log(
             `%c WebSocket %c PENDING %c Cannot automatically initiate WebSocket connection in online versions. Waiting user action...`,
@@ -4380,6 +4432,11 @@
               (_stockfish) => {
                 stockfish = _stockfish;
                 window.stockfish = _stockfish;
+                stockfish.FS.writeFile(
+                  "/trapdoor.ini",
+                  "[trapdoor:chess]\nshrinkPly = 24\n",
+                );
+                stockfish.postMessage("load /trapdoor.ini");
                 stockfish_state = "READY";
                 stockfish.addMessageListener((line) => {
                   if (
@@ -6691,6 +6748,11 @@
                 ]),
               ],
             ),
+            m(
+              "p#trapdoor-countdown.trapdoor-countdown",
+              { hidden: true, role: "status", "aria-live": "polite" },
+              "",
+            ),
             m("div#chessground-container-div.defaultboard.default.board8x8", [
               m("div.cg-wrap.pocket-top", [m("div#pocket-top")]),
               m("div#chessground-board"),
@@ -7652,7 +7714,7 @@
                       type: "button",
                       disabled: !is_ready,
                       title:
-                        "Connect to a local fairyground server to load native engine binaries.",
+                        "Connect to a local or remote fairyground server to load native engine binaries.",
                       onclick: () => {
                         if (!is_ready) {
                           return;
@@ -7666,24 +7728,24 @@
                           );
                           return;
                         }
-                        let port = window.prompt(
-                          "Please enter the WebSocket port of local fairyground server:",
-                          "5016",
+                        let address = window.prompt(
+                          "Enter the WebSocket address or port of a fairyground server:",
+                          "ws://localhost:5016",
                         );
-                        if (port) {
-                          connectToWebSocketServer(port);
+                        if (address) {
+                          connectToWebSocketServer(address);
                         }
                       },
                     },
                     [icon("link", 16), "Connect"],
                   ),
                   m("span.hint", [
-                    "Runs native engines from ",
+                    "Runs native engines from a local or remote ",
                     m("code.mono", "node server.js"),
-                    " on this machine. ",
+                    " server. Enter a port for localhost or a ws:// / wss:// address. ",
                   ]),
                   helpButton(
-                    "If you are using online version of fairyground, external binary engine loading feature will not be enabled automatically. You need to provide the port of local (i.e. offline version) fairyground server in order to make it work.",
+                    "If you are using the online version of fairyground, connect to a local or remote fairyground server by entering its WebSocket address (for example, ws://localhost:5016 or wss://engine.example.com). Use wss:// when connecting securely from an HTTPS page. The engine server must be reachable by your browser.",
                   ),
                 ]),
                 m(
@@ -10727,6 +10789,31 @@
                             localStorage.setItem(
                               "ShowDestinations",
                               show_dests,
+                            );
+                          },
+                        }),
+                      ],
+                    ),
+                    m(
+                      "div.setting",
+                      {
+                        title:
+                          "When checked, the board resizes to fill the available area after it shrinks.",
+                      },
+                      [
+                        m("span", "Resize board on shrink"),
+                        m("input[type=checkbox]#check-resize-on-shrink", {
+                          checked:
+                            localStorage.getItem("ResizeBoardOnShrink") ==
+                            "true",
+                          onclick: () => {
+                            localStorage.setItem(
+                              "ResizeBoardOnShrink",
+                              document.getElementById("check-resize-on-shrink")
+                                .checked,
+                            );
+                            document.dispatchEvent(
+                              new Event("resizeboardonshrinkchange"),
                             );
                           },
                         }),

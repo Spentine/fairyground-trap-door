@@ -18,6 +18,10 @@ _**Installation**_ and _**Run Application**_ show the process to install a devel
 
 _**Build with custom Fairy-Stockfish**_ shows the process on how to use Fairy-Stockfish with your code changes in fairyground.
 
+### Using a trained Trap Door NNUE
+
+In the browser analysis settings, upload the `.nnue` file in the **NNUE network file** field. Name it with the `trapdoor-` prefix (for example, `trapdoor-HalfKAv2.nnue`); Fairyground loads it into the browser engine and selects the `trapdoor` variant. The network must be serialized with the same feature set as the Fairy-Stockfish/WASM engine. See `docs/trapdoor-training.md` in the sibling `variant-nnue-pytorch-trap-door` repository.
+
 ### ◎ Installation
 
 #### ⊙ Prerequisites
@@ -88,25 +92,24 @@ If you want to use fairyground to test your experimental Fairy-Stockfish build, 
 
 2. Download (If you haven't) and make corresponding changes to Fairy-Stockfish WebAssembly repository (https://github.com/fairy-stockfish/fairy-stockfish.wasm/).
 
-3. Build ffish.js and Fairy-Stockfish WebAssembly. See following guides to know how to build them:
+3. Build ffish.js and Fairy-Stockfish WebAssembly. See the following guides:
 
 - **ffish.js**: https://github.com/fairy-stockfish/Fairy-Stockfish/tree/master/tests/js#compile-in-docker
 - **Fairy-Stockfish WebAssembly**: https://github.com/fairy-stockfish/fairy-stockfish.wasm/tree/nnue/src/emscripten#buildrun-in-docker
 
-4. Go to fairyground root directory (The directory containing this README), run `npm install` (If you have already executed `npm install`, you can skip this step).
+4. From the fairyground root directory, run `npm install` if you have not already installed the dependencies.
 
-5. Go to `<fairyground root directory>\node_modules`, locate `ffish_es6` and `fairy-stockfish-nnue.wasm` directory.
+5. Run `npm run build:custom`. By default, the script looks for the ffish.js build in `..\Fairy-Stockfish-Trap-Door\tests\js` and the WebAssembly build in `..\fairy-stockfish-trap-door.wasm\src\emscripten\public`, matching the sibling directory layout used in this project. The script copies these build outputs into the corresponding dependencies under `node_modules` and runs the debug build.
 
-6. Perform following file replacement actions:
+If your build directories are elsewhere, set `FFISH_ES6_DIR` and `FAIRY_STOCKFISH_WASM_DIR` to their paths before running the command. For example, in PowerShell:
 
-- Replace all things in `ffish_es6` with all things in `<your downloaded Fairy-Stockfish repository>\tests\js` (ffish.js build output)
-- Replace all things in `fairy-stockfish-nnue.wasm` with all things in `<your downloaded Fairy-Stockfish WebAssembly repository>\src\emscripten\public` (Fairy-Stockfish WebAssembly build output)
+```powershell
+$env:FFISH_ES6_DIR = 'C:\path\to\Fairy-Stockfish\tests\js'
+$env:FAIRY_STOCKFISH_WASM_DIR = 'C:\path\to\fairy-stockfish.wasm\src\emscripten\public'
+npm run build:custom
+```
 
-7. Go to fairyground root directory (The directory containing this README), open your console and run `npm run build` (Linux/macOS) or `npm run buildwithcmd` (Windows).
-
-8. Run `node server.js` in the console, and then go to [http://localhost:5015](http://localhost:5015).
-
-9. The page displayed now is using your version of Fairy-Stockfish, and you can begin your test.
+The generated page uses the custom build. Run `node server.js` and open [http://localhost:5015](http://localhost:5015) to test it.
 
 ## Supported Browsers
 
@@ -174,7 +177,7 @@ Steps to connect external binary engines:
 1. Type the address of the *__webpage server__* in the browser and go to it. You will see the webpage of fairyground.
 2. Run fairyground server. It will be the *__engine server__*. (run `node server.js` in the console or run the executable if you downloaded the release)
 3. Check the *__WebSocket__* port of the engine server. By default it is 5016.
-4. Click \<CONNECT\> button at the top of the page. In the prompt dialog, enter the *__WebSocket__* port of the *__engine server__*. (If the engine server and the client are on different computers, you need to use port forwarding to make this work. See [previous chapter](https://github.com/fairy-stockfish/fairyground#run-engines-remotely))
+4. Click \<CONNECT\> and enter the engine server's WebSocket address, such as `ws://localhost:5016` or `wss://engine.example.com`. A port number (for example, `5016`) still connects to localhost. If the engine server and the client are on different computers, use port forwarding or a reachable server address; see the [previous chapter](https://github.com/fairy-stockfish/fairyground#run-engines-remotely). Use `wss://` when connecting securely from an HTTPS page.
 5. If connected, you will see \<Engine Management\> button. Click it to load your engines.  Note that all the paths are paths *__on the engine server__*, *__NOT__* the path on the client. The binary executables of the engines need to be placed at respective paths *__on the engine server__*.
 
 ## Make A Release

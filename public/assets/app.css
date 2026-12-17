@@ -1004,6 +1004,7 @@ button.favbtn.on {
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     "topinfo topclock"
+    "countdown countdown"
     "board board"
     "bottominfo bottomclock"
     "during during"
@@ -1059,6 +1060,16 @@ button.favbtn.on {
 
 #blacktimer {
   grid-area: topclock;
+}
+
+#trapdoor-countdown {
+  grid-area: countdown;
+  justify-self: center;
+  margin: 0;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
 }
 
 #whitetimer {

@@ -8,6 +8,7 @@
 
 # Chess Variants: Variants based on Chess and do not introduce fairy pieces
 chess|Chess Variants|Chess|Chess, unmodified, as it's played by FIDE standards.|https://en.wikipedia.org/wiki/Chess
+trapdoor|Chess Variants|Trap Door|After 24 plies, the outer 28 squares and any pieces on them are removed, leaving a 6×6 board.|
 fischerandom|Chess Variants|Fischer Random|Chess960. Pieces at the 1st/8th rank can be placed randomly but the bishops must be on squares of different colors and the king must be between the rooks. Special castling rules are applied.|https://en.wikipedia.org/wiki/Fischer_random_chess
 crazyhouse|Chess Variants|Crazy House|Take captured pieces and drop them back on to the board as your own.|https://en.wikipedia.org/wiki/Crazyhouse
 atomic|Chess Variants|Atomic Chess|Pieces explode upon capture, destroying all pieces except pawns in the 8 square around the destination square and itself.|https://en.wikipedia.org/wiki/Atomic_chess
